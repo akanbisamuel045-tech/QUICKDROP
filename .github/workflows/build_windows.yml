@@ -1,0 +1,46 @@
+name: Build QuickDrop for Windows
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+    tags:
+      - 'v*'
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.29.3'
+          channel: 'stable'
+          cache: true
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Analyze and run tests
+        run: |
+          flutter analyze
+          flutter test
+
+      - name: Build Windows Release, Installer (QuickDrop-Setup.exe), and Portable ZIP
+        shell: pwsh
+        run: pwsh -File scripts/build_windows.ps1 -Configuration Release -PackageZip -BuildInstaller
+
+      - name: Upload QuickDrop Windows artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: QuickDrop-Windows
+          path: |
+            build/windows/x64/QuickDrop-Setup.exe
+            build/windows/x64/QuickDrop-Windows-x64.zip
+          retention-days: 30
+

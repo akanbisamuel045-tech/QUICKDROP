@@ -7,13 +7,14 @@
     regenerating Windows Flutter CMake config, running CMake configure + INSTALL,
     and optionally packaging a portable QuickDrop-Windows-x64.zip bundle.
 .EXAMPLE
-    pwsh -File scripts/build_windows.ps1 -Configuration Release -PackageZip
+    pwsh -File scripts/build_windows.ps1 -Configuration Release -PackageZip -BuildInstaller
 #>
 [CmdletBinding()]
 param(
     [ValidateSet('Debug', 'Profile', 'Release')]
     [string]$Configuration = 'Release',
     [switch]$PackageZip,
+    [switch]$BuildInstaller,
     [switch]$Clean,
     [switch]$KillRunning
 )
@@ -222,6 +223,50 @@ Connecting with Android & Other Windows PCs
         Compress-Archive -Path (Join-Path $stageDir '*') -DestinationPath $zipPath -CompressionLevel Optimal
         $zipInfo = Get-Item $zipPath
         Write-Host ("Packaged portable ZIP: {0} ({1:N2} MB)" -f $zipInfo.FullName, ($zipInfo.Length / 1MB)) -ForegroundColor Green
+    }
+
+    # 8. Optional single-file Windows installer (QuickDrop-Setup.exe via Inno Setup 6).
+    if ($BuildInstaller) {
+        Write-Host "`n=== Building QuickDrop-Setup.exe (Inno Setup) ===" -ForegroundColor Cyan
+        $isccExe = $null
+        $isccCmd = Get-Command iscc -ErrorAction SilentlyContinue
+        if ($isccCmd) {
+            $isccExe = $isccCmd.Source
+        } else {
+            $candidatePaths = @(
+                (Join-Path $env:LOCALAPPDATA 'Programs\Inno Setup 6\ISCC.exe'),
+                "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe",
+                "$env:ProgramFiles\Inno Setup 6\ISCC.exe"
+            )
+            foreach ($candidate in $candidatePaths) {
+                if (Test-Path $candidate) {
+                    $isccExe = $candidate
+                    break
+                }
+            }
+        }
+
+        if (-not $isccExe) {
+            throw "Inno Setup (ISCC.exe) not found. Install it with: winget install JRSoftware.InnoSetup"
+        }
+
+        $issScript = Join-Path $windowsDir 'installer\quickdrop.iss'
+        if (-not (Test-Path $issScript)) {
+            throw "Inno Setup script not found at $issScript"
+        }
+
+        $appVersionStr = $verParts[0]
+        & $isccExe "/DAppVersion=$appVersionStr" "/DSourceDir=$runnerDir" "/DOutputDir=$buildDir" $issScript
+        if ($LASTEXITCODE -ne 0) {
+            throw "Inno Setup compiler failed with exit code $LASTEXITCODE"
+        }
+
+        $installerPath = Join-Path $buildDir 'QuickDrop-Setup.exe'
+        if (-not (Test-Path $installerPath)) {
+            throw "Expected installer not found at $installerPath"
+        }
+        $installerInfo = Get-Item $installerPath
+        Write-Host ("Built Windows installer: {0} ({1:N2} MB)" -f $installerInfo.FullName, ($installerInfo.Length / 1MB)) -ForegroundColor Green
     }
 } finally {
     Pop-Location

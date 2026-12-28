@@ -87,12 +87,14 @@ lib/
 - **First launch note (unsigned build):** Right-click `QuickDrop.app` → **Open** → **Open** (or run `xattr -cr /Applications/QuickDrop.app`), and click **Allow** when macOS asks for Local Network access.
 
 ### Windows
-- **Build Release Executable & Portable ZIP (works with Visual Studio 2026 / 2022 / 2019):**
+- **Build Single-File Installer (`QuickDrop-Setup.exe`) & Portable ZIP (works with Visual Studio 2026 / 2022 / 2019 + Inno Setup 6):**
   ```powershell
-  pwsh -File scripts/build_windows.ps1 -Configuration Release -PackageZip
+  pwsh -File scripts/build_windows.ps1 -Configuration Release -PackageZip -BuildInstaller
   ```
-  - Standalone app folder: `build/windows/x64/runner/Release/quickdrop.exe`
-  - Ready-to-share portable ZIP: `build/windows/x64/QuickDrop-Windows-x64.zip`
+  - **Single-file Windows Installer (recommended):** `build/windows/x64/QuickDrop-Setup.exe` — installs QuickDrop with Start Menu & Desktop shortcuts, an Uninstaller in Windows *Installed Apps*, and automatic Windows Defender Firewall rules (Private networks).
+  - **Standalone app folder:** `build/windows/x64/runner/Release/quickdrop.exe`
+  - **Portable ZIP:** `build/windows/x64/QuickDrop-Windows-x64.zip`
+  - Also built automatically via [.github/workflows/build_windows.yml](.github/workflows/build_windows.yml).
 - **Windows Firewall (required for Windows ↔ Android and Windows ↔ Windows discovery):**
   Allow QuickDrop through **Windows Defender Firewall** on **Private networks** for:
   - Inbound/outbound **TCP `53317`** (HTTPS file transfers)
