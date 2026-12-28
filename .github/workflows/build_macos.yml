@@ -1,0 +1,53 @@
+name: Build QuickDrop for macOS
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+    tags:
+      - 'v*'
+
+jobs:
+  build-macos:
+    runs-on: macos-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.29.3'
+          channel: 'stable'
+          cache: true
+
+      - name: Show Flutter and Xcode versions
+        run: |
+          flutter --version
+          xcodebuild -version
+          pod --version
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Analyze and run tests
+        run: |
+          flutter analyze
+          flutter test
+
+      - name: Build macOS app, DMG, and ZIP
+        run: |
+          chmod +x scripts/build_macos.sh
+          ./scripts/build_macos.sh --skip-tests
+
+      - name: Upload QuickDrop macOS artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: QuickDrop-macOS
+          path: |
+            build/macos/QuickDrop-macOS.dmg
+            build/macos/QuickDrop-macOS.zip
+          retention-days: 30
+
