@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 import 'package:quickdrop/core/app_constants.dart';
+import 'package:quickdrop/core/app_theme.dart';
 import 'package:quickdrop/data/datasources/file_picker_datasource.dart';
 import 'package:quickdrop/domain/entities/discovered_device.dart';
 import 'package:quickdrop/domain/entities/incoming_transfer_request.dart';
@@ -15,6 +16,8 @@ import 'package:quickdrop/main.dart';
 import 'package:quickdrop/presentation/providers/receiver_provider.dart';
 import 'package:quickdrop/presentation/screens/receiver_screen.dart';
 import 'package:quickdrop/presentation/widgets/incoming_request_dialog.dart';
+import 'package:quickdrop/presentation/widgets/incoming_transfer_progress_dialog.dart';
+import 'package:quickdrop/presentation/widgets/incoming_transfer_tile.dart';
 
 class _FakeDiscoveryRepository implements DiscoveryRepository {
   final StreamController<List<DiscoveredDevice>> _controller =
@@ -265,6 +268,137 @@ void main() {
         findsOneWidget,
       );
     });
+
+    testWidgets(
+      'shows circular percentage popup during incoming transfer and updates live to 100%',
+      (tester) async {
+        await pumpReceiver(tester);
+
+        receiverProvider.enqueueRequest(_sampleRequest(id: 'req-prog'));
+        await tester.pump();
+        await tester.pump();
+
+        await tester.tap(
+          find.descendant(
+            of: find.byType(IncomingRequestDialog),
+            matching: find.text('Accept'),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.byType(IncomingTransferProgressDialog), findsOneWidget);
+        expect(find.text('Receiving File'), findsOneWidget);
+        expect(
+          find.descendant(
+            of: find.byType(IncomingTransferProgressDialog),
+            matching: find.byType(CircularProgressIndicator),
+          ),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(
+            of: find.byType(IncomingTransferProgressDialog),
+            matching: find.text('0%'),
+          ),
+          findsOneWidget,
+        );
+
+        receiverProvider.updateProgress('req-prog', 0.35);
+        await tester.pump();
+
+        final indicator35 = tester.widget<CircularProgressIndicator>(
+          find.descendant(
+            of: find.byType(IncomingTransferProgressDialog),
+            matching: find.byType(CircularProgressIndicator),
+          ),
+        );
+        expect(indicator35.value, closeTo(0.35, 0.001));
+        expect(
+          find.descendant(
+            of: find.byType(IncomingTransferProgressDialog),
+            matching: find.text('35%'),
+          ),
+          findsOneWidget,
+        );
+
+        receiverProvider.updateProgress('req-prog', 0.78);
+        await tester.pump();
+        expect(
+          find.descendant(
+            of: find.byType(IncomingTransferProgressDialog),
+            matching: find.text('78%'),
+          ),
+          findsOneWidget,
+        );
+
+        receiverProvider.updateStatus('req-prog', TransferStatus.completed);
+        await tester.pump();
+
+        expect(find.text('Transfer Complete'), findsOneWidget);
+        expect(
+          find.descendant(
+            of: find.byType(IncomingTransferProgressDialog),
+            matching: find.text('100%'),
+          ),
+          findsOneWidget,
+        );
+
+        await tester.tap(find.text('Done'));
+        await tester.pumpAndSettle();
+        expect(find.byType(IncomingTransferProgressDialog), findsNothing);
+      },
+    );
+
+    testWidgets(
+      'Hide dismisses circular progress popup without cancelling and tapping tile re-opens it',
+      (tester) async {
+        await tester.pumpWidget(
+          ChangeNotifierProvider<ReceiverProvider>.value(
+            value: receiverProvider,
+            child: MaterialApp(
+              theme: AppTheme.iosLightTheme,
+              home: const ReceiverScreen(),
+            ),
+          ),
+        );
+        await tester.pump();
+
+        receiverProvider.enqueueRequest(_sampleRequest(id: 'req-hide'));
+        await tester.pump();
+        await tester.pump();
+
+        await tester.tap(
+          find.descendant(
+            of: find.byType(IncomingRequestDialog),
+            matching: find.text('Accept'),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.byType(IncomingTransferProgressDialog), findsOneWidget);
+
+        await tester.tap(find.text('Hide'));
+        await tester.pumpAndSettle();
+        expect(find.byType(IncomingTransferProgressDialog), findsNothing);
+
+        // Further progress updates should not force the hidden popup back open.
+        receiverProvider.updateProgress('req-hide', 0.50);
+        await tester.pump();
+        expect(find.byType(IncomingTransferProgressDialog), findsNothing);
+
+        // Tapping the transferring tile re-opens the popup at the live percentage.
+        await tester.tap(find.byType(IncomingTransferTile));
+        await tester.pumpAndSettle();
+        expect(find.byType(IncomingTransferProgressDialog), findsOneWidget);
+        expect(
+          find.descendant(
+            of: find.byType(IncomingTransferProgressDialog),
+            matching: find.text('50%'),
+          ),
+          findsOneWidget,
+        );
+      },
+    );
   });
 
   testWidgets('HomeShell switches tabs and shows pending badge count', (

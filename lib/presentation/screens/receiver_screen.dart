@@ -4,10 +4,12 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:quickdrop/core/app_theme.dart';
 import 'package:quickdrop/core/platform_firewall_notes.dart';
+import 'package:quickdrop/domain/entities/transfer_payload.dart';
 import 'package:quickdrop/presentation/providers/receiver_provider.dart';
 import 'package:quickdrop/presentation/providers/settings_provider.dart';
 import 'package:quickdrop/presentation/widgets/device_tile.dart';
 import 'package:quickdrop/presentation/widgets/incoming_request_dialog.dart';
+import 'package:quickdrop/presentation/widgets/incoming_transfer_progress_dialog.dart';
 import 'package:quickdrop/presentation/widgets/incoming_transfer_tile.dart';
 import 'package:quickdrop/presentation/widgets/ios_navigation_bar.dart';
 import 'package:quickdrop/presentation/widgets/macos_toolbar.dart';
@@ -25,6 +27,8 @@ class ReceiverScreen extends StatefulWidget {
 class _ReceiverScreenState extends State<ReceiverScreen> {
   ReceiverProvider? _receiverProvider;
   String? _shownDialogRequestId;
+  String? _shownProgressRequestId;
+  final Set<String> _handledProgressRequestIds = <String>{};
 
   @override
   void didChangeDependencies() {
@@ -35,6 +39,7 @@ class _ReceiverScreenState extends State<ReceiverScreen> {
       _receiverProvider = provider;
       provider.addListener(_onReceiverChanged);
       _schedulePromptIfNeeded();
+      _scheduleProgressDialogIfNeeded();
     }
   }
 
@@ -47,6 +52,7 @@ class _ReceiverScreenState extends State<ReceiverScreen> {
 
   void _onReceiverChanged() {
     _schedulePromptIfNeeded();
+    _scheduleProgressDialogIfNeeded();
   }
 
   void _schedulePromptIfNeeded() {
@@ -54,7 +60,11 @@ class _ReceiverScreenState extends State<ReceiverScreen> {
     if (provider == null) return;
 
     final prompt = provider.activePrompt;
-    if (prompt == null || _shownDialogRequestId != null) return;
+    if (prompt == null ||
+        _shownDialogRequestId != null ||
+        _shownProgressRequestId != null) {
+      return;
+    }
 
     _shownDialogRequestId = prompt.id;
     WidgetsBinding.instance.addPostFrameCallback((_) async {
@@ -82,8 +92,67 @@ class _ReceiverScreenState extends State<ReceiverScreen> {
         provider.dismissPrompt(active.id);
       }
 
+      _scheduleProgressDialogIfNeeded();
       _schedulePromptIfNeeded();
     });
+  }
+
+  void _scheduleProgressDialogIfNeeded() {
+    final provider = _receiverProvider;
+    if (provider == null) return;
+    if (_shownDialogRequestId != null || _shownProgressRequestId != null) {
+      return;
+    }
+
+    final active = provider.activeTransfer;
+    if (active == null || _handledProgressRequestIds.contains(active.id)) {
+      return;
+    }
+
+    _openProgressDialogFor(active.id);
+  }
+
+  void _openProgressDialogFor(String requestId, {bool immediate = false}) {
+    final provider = _receiverProvider;
+    if (provider == null) return;
+    if (_shownDialogRequestId != null || _shownProgressRequestId != null) {
+      return;
+    }
+
+    _shownProgressRequestId = requestId;
+    _handledProgressRequestIds.add(requestId);
+
+    Future<void> launchDialog() async {
+      if (!mounted) {
+        _shownProgressRequestId = null;
+        return;
+      }
+      final current = provider.findRequestById(requestId);
+      if (current == null || current.status == TransferStatus.awaitingApproval) {
+        _shownProgressRequestId = null;
+        return;
+      }
+
+      await showDialog<void>(
+        context: context,
+        barrierDismissible: false,
+        builder: (_) => IncomingTransferProgressDialog(requestId: requestId),
+      );
+
+      _shownProgressRequestId = null;
+      if (!mounted) return;
+
+      _schedulePromptIfNeeded();
+      _scheduleProgressDialogIfNeeded();
+    }
+
+    if (immediate) {
+      launchDialog();
+    } else {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        launchDialog();
+      });
+    }
   }
 
   void _showWindowsFirewallDialog(BuildContext context) {
@@ -525,6 +594,14 @@ class _ReceiverScreenState extends State<ReceiverScreen> {
                                     final request = queue[index];
                                     return IncomingTransferTile(
                                       request: request,
+                                      onTap:
+                                          request.status ==
+                                                  TransferStatus.transferring
+                                              ? () => _openProgressDialogFor(
+                                                request.id,
+                                                immediate: true,
+                                              )
+                                              : null,
                                       onAccept:
                                           () =>
                                               receiver.acceptRequest(request.id),

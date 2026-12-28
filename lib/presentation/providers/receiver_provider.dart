@@ -83,6 +83,26 @@ class ReceiverProvider extends ChangeNotifier {
   bool get hasActiveTransfer =>
       _queue.any((request) => request.status == TransferStatus.transferring);
 
+  /// First incoming transfer request currently in [TransferStatus.transferring].
+  IncomingTransferRequest? get activeTransfer {
+    for (final request in _queue) {
+      if (request.status == TransferStatus.transferring) {
+        return request;
+      }
+    }
+    return null;
+  }
+
+  /// Looks up the latest snapshot of an incoming request by [requestId].
+  IncomingTransferRequest? findRequestById(String requestId) {
+    for (final request in _queue) {
+      if (request.id == requestId) {
+        return request;
+      }
+    }
+    return null;
+  }
+
   /// SHA-256 fingerprint of the active self-signed TLS certificate, if any.
   String? get certFingerprint => _certFingerprint;
 
@@ -524,8 +544,16 @@ class ReceiverProvider extends ChangeNotifier {
     final index = _queue.indexWhere((item) => item.id == requestId);
     if (index < 0) return;
 
+    final previous = _queue[index].progress;
     final clamped = progress.clamp(0.0, 1.0).toDouble();
-    if (_queue[index].progress == clamped) return;
+    if (previous == clamped) return;
+
+    final percentChanged =
+        (clamped * 100).round() != (previous * 100).round();
+    final isBoundary = clamped == 0.0 || clamped == 1.0;
+    if (!isBoundary && !percentChanged && (clamped - previous).abs() < 0.005) {
+      return;
+    }
 
     _queue[index] = _queue[index].copyWith(progress: clamped);
     _notifySafely();

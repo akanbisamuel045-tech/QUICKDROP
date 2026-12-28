@@ -7,12 +7,14 @@ import 'package:quickdrop/presentation/widgets/device_tile.dart';
 /// Queue tile displaying an [IncomingTransferRequest] with status and actions.
 class IncomingTransferTile extends StatelessWidget {
   final IncomingTransferRequest request;
+  final VoidCallback? onTap;
   final VoidCallback onAccept;
   final VoidCallback onDecline;
 
   const IncomingTransferTile({
     super.key,
     required this.request,
+    this.onTap,
     required this.onAccept,
     required this.onDecline,
   });
@@ -29,7 +31,7 @@ class IncomingTransferTile extends StatelessWidget {
     final badgeStyle = _badgeStyleForStatus(request.status, colorScheme);
     final percentage = (request.progress * 100).round();
 
-    return Container(
+    final tile = Container(
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
         color: ios ? iosPalette!.subtleSurface : colorScheme.surfaceContainerLow,
@@ -147,6 +149,13 @@ class IncomingTransferTile extends StatelessWidget {
           ],
         ],
       ),
+    );
+
+    if (onTap == null) return tile;
+    return GestureDetector(
+      onTap: onTap,
+      behavior: HitTestBehavior.opaque,
+      child: tile,
     );
   }
 
