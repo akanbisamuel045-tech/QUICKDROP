@@ -1,5 +1,6 @@
 import 'dart:io' show InternetAddress;
 
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:quickdrop/core/app_constants.dart';
@@ -7,7 +8,7 @@ import 'package:quickdrop/core/app_theme.dart';
 import 'package:quickdrop/domain/entities/discovered_device.dart';
 import 'package:quickdrop/domain/entities/pairing_payload.dart';
 
-/// Material 3 dialog for connecting directly to a receiver by IP address and port.
+/// Platform-adaptive dialog for connecting directly to a receiver by IP address and port.
 class DirectConnectDialog extends StatefulWidget {
   const DirectConnectDialog({super.key});
 
@@ -64,8 +65,89 @@ class _DirectConnectDialogState extends State<DirectConnectDialog> {
   @override
   Widget build(BuildContext context) {
     final macOs = isMacOsStyle(context);
+    final ios = isIosStyle(context);
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
+
+    if (ios) {
+      final iosPalette = IosPalette.of(context);
+      return CupertinoAlertDialog(
+        title: const Text('Connect by IP'),
+        content: Padding(
+          padding: const EdgeInsets.only(top: 8),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                'Enter the IP address shown on the receiving device.',
+                style: TextStyle(
+                  fontSize: 13,
+                  color: iosPalette.textSecondary,
+                ),
+              ),
+              const SizedBox(height: 12),
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  CupertinoTextField(
+                    controller: _ipController,
+                    autofocus: true,
+                    placeholder: '192.168.1.42',
+                    keyboardType: const TextInputType.numberWithOptions(
+                      decimal: true,
+                    ),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 9,
+                    ),
+                    onChanged: (_) {
+                      if (_errorMessage != null) {
+                        setState(() => _errorMessage = null);
+                      }
+                    },
+                    onSubmitted: (_) => _submit(),
+                  ),
+                  const SizedBox(height: 8),
+                  CupertinoTextField(
+                    controller: _portController,
+                    placeholder: 'Port',
+                    keyboardType: TextInputType.number,
+                    inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 9,
+                    ),
+                    onSubmitted: (_) => _submit(),
+                  ),
+                ],
+              ),
+              if (_errorMessage != null) ...[
+                const SizedBox(height: 8),
+                Text(
+                  _errorMessage!,
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: iosPalette.destructiveRed,
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+        actions: [
+          CupertinoDialogAction(
+            onPressed: () => Navigator.of(context).pop(),
+            child: const Text('Cancel'),
+          ),
+          CupertinoDialogAction(
+            isDefaultAction: true,
+            onPressed: _submit,
+            child: const Text('Connect'),
+          ),
+        ],
+      );
+    }
 
     return AlertDialog(
       title: const Text('Connect by IP'),

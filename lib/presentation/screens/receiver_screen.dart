@@ -9,6 +9,7 @@ import 'package:quickdrop/presentation/providers/settings_provider.dart';
 import 'package:quickdrop/presentation/widgets/device_tile.dart';
 import 'package:quickdrop/presentation/widgets/incoming_request_dialog.dart';
 import 'package:quickdrop/presentation/widgets/incoming_transfer_tile.dart';
+import 'package:quickdrop/presentation/widgets/ios_navigation_bar.dart';
 import 'package:quickdrop/presentation/widgets/macos_toolbar.dart';
 
 /// Main Receive screen managing local visibility and incoming transfer queue.
@@ -137,7 +138,10 @@ class _ReceiverScreenState extends State<ReceiverScreen> {
     }
 
     final macOs = isMacOsStyle(context);
-    final palette = macOs ? MacOsPalette.of(context) : null;
+    final ios = isIosStyle(context);
+    final apple = macOs || ios;
+    final macPalette = macOs ? MacOsPalette.of(context) : null;
+    final iosPalette = ios ? IosPalette.of(context) : null;
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
     final localDevice = receiver.localDevice;
@@ -150,48 +154,73 @@ class _ReceiverScreenState extends State<ReceiverScreen> {
             ? receiver.activeSaveDirectory!.trim()
             : settings?.effectiveSavePath.trim();
 
+    Widget buildAppleStatusPill({
+      required Color background,
+      required Color borderColor,
+      required Color activeColor,
+      required Color inactiveColor,
+      required Color textColor,
+    }) {
+      return Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+        decoration: BoxDecoration(
+          color: background,
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: borderColor, width: 0.5),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: 7,
+              height: 7,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: receiver.isReceiving ? activeColor : inactiveColor,
+              ),
+            ),
+            const SizedBox(width: 6),
+            Text(
+              receiver.isReceiving ? 'Visible' : 'Hidden',
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w500,
+                color: textColor,
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
     final PreferredSizeWidget appBar =
-        macOs
+        ios
+            ? IosNavigationBar(
+              title: 'Receive',
+              trailing: [
+                buildAppleStatusPill(
+                  background: iosPalette!.subtleSurface,
+                  borderColor: iosPalette.hairline,
+                  activeColor: iosPalette.activeGreen,
+                  inactiveColor: iosPalette.textSecondary.withValues(
+                    alpha: 0.55,
+                  ),
+                  textColor: iosPalette.textPrimary,
+                ),
+              ],
+            )
+            : macOs
             ? MacOsToolbar(
               title: 'Receive',
               actions: [
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 10,
-                    vertical: 4,
+                buildAppleStatusPill(
+                  background: macPalette!.subtleSurface,
+                  borderColor: macPalette.hairline,
+                  activeColor: macPalette.activeGreen,
+                  inactiveColor: macPalette.textSecondary.withValues(
+                    alpha: 0.55,
                   ),
-                  decoration: BoxDecoration(
-                    color: palette!.subtleSurface,
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: palette.hairline, width: 0.75),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Container(
-                        width: 7,
-                        height: 7,
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          color:
-                              receiver.isReceiving
-                                  ? palette.activeGreen
-                                  : palette.textSecondary.withValues(
-                                    alpha: 0.55,
-                                  ),
-                        ),
-                      ),
-                      const SizedBox(width: 6),
-                      Text(
-                        receiver.isReceiving ? 'Visible' : 'Hidden',
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w500,
-                          color: palette.textPrimary,
-                        ),
-                      ),
-                    ],
-                  ),
+                  textColor: macPalette.textPrimary,
                 ),
               ],
             )
@@ -213,6 +242,98 @@ class _ReceiverScreenState extends State<ReceiverScreen> {
               ],
             );
 
+    final deviceIdentity = Row(
+      children: [
+        CircleAvatar(
+          backgroundColor:
+              receiver.isReceiving
+                  ? colorScheme.primaryContainer
+                  : colorScheme.surfaceContainerHighest,
+          foregroundColor:
+              receiver.isReceiving
+                  ? colorScheme.onPrimaryContainer
+                  : colorScheme.onSurfaceVariant,
+          child: Icon(
+            apple
+                ? DeviceTile.cupertinoIconForDeviceType(localDevice.deviceType)
+                : DeviceTile.iconForDeviceType(localDevice.deviceType),
+          ),
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                localDevice.name,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.titleMedium?.copyWith(
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              Wrap(
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: 8,
+                runSpacing: 2,
+                children: [
+                  Text(
+                    receiver.isReceiving &&
+                            receiver.localIpAddress != null &&
+                            receiver.localIpAddress!.isNotEmpty
+                        ? '${receiver.localIpAddress} • Port ${receiver.activePort}'
+                        : 'Port ${receiver.activePort}',
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                  if (receiver.isTlsActive)
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          apple ? CupertinoIcons.lock_fill : Icons.lock_outline,
+                          size: 13,
+                          color: colorScheme.primary,
+                        ),
+                        const SizedBox(width: 3),
+                        Text(
+                          'TLS Encrypted',
+                          style: theme.textTheme.labelSmall?.copyWith(
+                            color: colorScheme.primary,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ],
+                    ),
+                ],
+              ),
+            ],
+          ),
+        ),
+        if (!ios) ...[
+          const SizedBox(width: 12),
+          Text(
+            'Ready to Receive',
+            style: theme.textTheme.bodyMedium?.copyWith(
+              fontWeight: FontWeight.w500,
+            ),
+          ),
+          const SizedBox(width: 8),
+          Switch.adaptive(
+            value: receiver.isReceiving,
+            onChanged: (enabled) {
+              if (enabled) {
+                receiver.startReceiving();
+              } else {
+                receiver.stopReceiving();
+              }
+            },
+          ),
+        ],
+      ],
+    );
+
     return Scaffold(
       appBar: appBar,
       body: Padding(
@@ -225,102 +346,35 @@ class _ReceiverScreenState extends State<ReceiverScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Row(
-                      children: [
-                        CircleAvatar(
-                          backgroundColor:
-                              receiver.isReceiving
-                                  ? colorScheme.primaryContainer
-                                  : colorScheme.surfaceContainerHighest,
-                          foregroundColor:
-                              receiver.isReceiving
-                                  ? colorScheme.onPrimaryContainer
-                                  : colorScheme.onSurfaceVariant,
-                          child: Icon(
-                            macOs
-                                ? DeviceTile.cupertinoIconForDeviceType(
-                                  localDevice.deviceType,
-                                )
-                                : DeviceTile.iconForDeviceType(
-                                  localDevice.deviceType,
-                                ),
-                          ),
-                        ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                localDevice.name,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: theme.textTheme.titleMedium?.copyWith(
-                                  fontWeight: FontWeight.w600,
-                                ),
+                    deviceIdentity,
+                    if (ios) ...[
+                      const Padding(
+                        padding: EdgeInsets.symmetric(vertical: 12),
+                        child: Divider(height: 1),
+                      ),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              'Ready to Receive',
+                              style: theme.textTheme.bodyLarge?.copyWith(
+                                fontWeight: FontWeight.w500,
                               ),
-                              Wrap(
-                                crossAxisAlignment: WrapCrossAlignment.center,
-                                spacing: 8,
-                                runSpacing: 2,
-                                children: [
-                                  Text(
-                                    receiver.isReceiving &&
-                                            receiver.localIpAddress != null &&
-                                            receiver.localIpAddress!.isNotEmpty
-                                        ? '${receiver.localIpAddress} • Port ${receiver.activePort}'
-                                        : 'Port ${receiver.activePort}',
-                                    style: theme.textTheme.bodySmall?.copyWith(
-                                      color: colorScheme.onSurfaceVariant,
-                                    ),
-                                  ),
-                                  if (receiver.isTlsActive)
-                                    Row(
-                                      mainAxisSize: MainAxisSize.min,
-                                      children: [
-                                        Icon(
-                                          macOs
-                                              ? CupertinoIcons.lock_fill
-                                              : Icons.lock_outline,
-                                          size: 13,
-                                          color: colorScheme.primary,
-                                        ),
-                                        const SizedBox(width: 3),
-                                        Text(
-                                          'TLS Encrypted',
-                                          style: theme.textTheme.labelSmall
-                                              ?.copyWith(
-                                                color: colorScheme.primary,
-                                                fontWeight: FontWeight.w600,
-                                              ),
-                                        ),
-                                      ],
-                                    ),
-                                ],
-                              ),
-                            ],
+                            ),
                           ),
-                        ),
-                        const SizedBox(width: 12),
-                        Text(
-                          'Ready to Receive',
-                          style: theme.textTheme.bodyMedium?.copyWith(
-                            fontWeight: FontWeight.w500,
+                          Switch.adaptive(
+                            value: receiver.isReceiving,
+                            onChanged: (enabled) {
+                              if (enabled) {
+                                receiver.startReceiving();
+                              } else {
+                                receiver.stopReceiving();
+                              }
+                            },
                           ),
-                        ),
-                        const SizedBox(width: 8),
-                        Switch.adaptive(
-                          value: receiver.isReceiving,
-                          onChanged: (enabled) {
-                            if (enabled) {
-                              receiver.startReceiving();
-                            } else {
-                              receiver.stopReceiving();
-                            }
-                          },
-                        ),
-                      ],
-                    ),
+                        ],
+                      ),
+                    ],
                     if (savePathDisplay != null &&
                         savePathDisplay.isNotEmpty) ...[
                       const SizedBox(height: 12),
@@ -333,12 +387,17 @@ class _ReceiverScreenState extends State<ReceiverScreen> {
                         decoration: BoxDecoration(
                           color: colorScheme.surfaceContainerLow,
                           borderRadius: BorderRadius.circular(10),
-                          border: Border.all(color: colorScheme.outlineVariant),
+                          border:
+                              ios
+                                  ? null
+                                  : Border.all(
+                                    color: colorScheme.outlineVariant,
+                                  ),
                         ),
                         child: Row(
                           children: [
                             Icon(
-                              macOs
+                              apple
                                   ? CupertinoIcons.folder
                                   : Icons.folder_outlined,
                               size: 16,
@@ -388,41 +447,62 @@ class _ReceiverScreenState extends State<ReceiverScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Row(
-                        children: [
-                          Text(
-                            'Incoming Transfers',
-                            style: theme.textTheme.titleMedium?.copyWith(
-                              fontWeight: FontWeight.w600,
+                      SizedBox(
+                        width: double.infinity,
+                        child: Wrap(
+                          alignment: WrapAlignment.spaceBetween,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          spacing: 8,
+                          runSpacing: 4,
+                          children: [
+                            Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Flexible(
+                                  child: Text(
+                                    'Incoming Transfers',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: theme.textTheme.titleMedium
+                                        ?.copyWith(fontWeight: FontWeight.w600),
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 8,
+                                    vertical: 2,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color:
+                                        ios
+                                            ? iosPalette!.subtleSurface
+                                            : colorScheme.secondaryContainer,
+                                    borderRadius: BorderRadius.circular(12),
+                                  ),
+                                  child: Text(
+                                    '${queue.length}',
+                                    style: theme.textTheme.labelSmall?.copyWith(
+                                      color:
+                                          ios
+                                              ? iosPalette!.textSecondary
+                                              : colorScheme
+                                                  .onSecondaryContainer,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                ),
+                              ],
                             ),
-                          ),
-                          const SizedBox(width: 8),
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 8,
-                              vertical: 2,
+                            TextButton(
+                              onPressed:
+                                  receiver.hasFinishedItems
+                                      ? receiver.clearFinished
+                                      : null,
+                              child: const Text('Clear Finished'),
                             ),
-                            decoration: BoxDecoration(
-                              color: colorScheme.secondaryContainer,
-                              borderRadius: BorderRadius.circular(12),
-                            ),
-                            child: Text(
-                              '${queue.length}',
-                              style: theme.textTheme.labelSmall?.copyWith(
-                                color: colorScheme.onSecondaryContainer,
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                          ),
-                          const Spacer(),
-                          TextButton(
-                            onPressed:
-                                receiver.hasFinishedItems
-                                    ? receiver.clearFinished
-                                    : null,
-                            child: const Text('Clear Finished'),
-                          ),
-                        ],
+                          ],
+                        ),
                       ),
                       const SizedBox(height: 12),
                       Expanded(

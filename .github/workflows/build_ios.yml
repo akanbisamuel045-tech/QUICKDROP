@@ -1,0 +1,51 @@
+name: Build QuickDrop for iOS
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+    tags:
+      - 'v*'
+
+jobs:
+  build-ios:
+    runs-on: macos-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.29.3'
+          channel: 'stable'
+          cache: true
+
+      - name: Show Flutter and Xcode versions
+        run: |
+          flutter --version
+          xcodebuild -version
+          pod --version
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Analyze and run tests
+        run: |
+          flutter analyze
+          flutter test
+
+      - name: Build unsigned iOS IPA
+        run: |
+          chmod +x scripts/build_ios.sh
+          ./scripts/build_ios.sh --skip-tests
+
+      - name: Upload QuickDrop iOS artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: QuickDrop-iOS
+          path: build/ios/QuickDrop-iOS-unsigned.ipa
+          retention-days: 30
+

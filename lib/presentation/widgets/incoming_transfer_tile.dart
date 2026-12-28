@@ -20,21 +20,34 @@ class IncomingTransferTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final macOs = isMacOsStyle(context);
+    final ios = isIosStyle(context);
+    final apple = macOs || ios;
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
-    final palette = macOs ? MacOsPalette.of(context) : null;
+    final macPalette = macOs ? MacOsPalette.of(context) : null;
+    final iosPalette = ios ? IosPalette.of(context) : null;
     final badgeStyle = _badgeStyleForStatus(request.status, colorScheme);
     final percentage = (request.progress * 100).round();
 
     return Container(
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: colorScheme.surfaceContainerLow,
-        borderRadius: BorderRadius.circular(macOs ? 8 : 12),
-        border: Border.all(
-          color: macOs ? palette!.hairline : colorScheme.outlineVariant,
-          width: macOs ? 0.8 : 1,
+        color: ios ? iosPalette!.subtleSurface : colorScheme.surfaceContainerLow,
+        borderRadius: BorderRadius.circular(
+          macOs
+              ? 8
+              : ios
+              ? 10
+              : 12,
         ),
+        border:
+            ios
+                ? null
+                : Border.all(
+                  color:
+                      macOs ? macPalette!.hairline : colorScheme.outlineVariant,
+                  width: macOs ? 0.8 : 1,
+                ),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -46,7 +59,7 @@ class IncomingTransferTile extends StatelessWidget {
                 backgroundColor: colorScheme.surfaceContainerHighest,
                 foregroundColor: colorScheme.onSurfaceVariant,
                 child: Icon(
-                  macOs
+                  apple
                       ? DeviceTile.cupertinoIconForDeviceType(
                         request.sender.deviceType,
                       )
@@ -101,10 +114,10 @@ class IncomingTransferTile extends StatelessWidget {
           if (request.status == TransferStatus.transferring) ...[
             const SizedBox(height: 10),
             ClipRRect(
-              borderRadius: BorderRadius.circular(macOs ? 4 : 0),
+              borderRadius: BorderRadius.circular(apple ? 4 : 0),
               child: LinearProgressIndicator(
                 value: request.progress,
-                minHeight: macOs ? 5 : 4,
+                minHeight: apple ? 5 : 4,
               ),
             ),
             const SizedBox(height: 4),

@@ -52,6 +52,7 @@ class QuickDropApp extends StatelessWidget {
   final String? localDeviceId;
   final DiscoveredDevice? localDevice;
   final bool? forceMacOsUiForTests;
+  final bool? forceIosUiForTests;
 
   const QuickDropApp({
     super.key,
@@ -70,6 +71,7 @@ class QuickDropApp extends StatelessWidget {
     this.localDeviceId,
     this.localDevice,
     this.forceMacOsUiForTests,
+    this.forceIosUiForTests,
   });
 
   static DeviceType _currentDeviceType() {
@@ -260,14 +262,26 @@ class QuickDropApp extends StatelessWidget {
       ],
       child: Consumer<SettingsProvider>(
         builder: (context, settings, _) {
+          final useIosUi =
+              forceIosUiForTests ??
+              (!kIsWeb && defaultTargetPlatform == TargetPlatform.iOS);
           final useMacOsUi =
-              forceMacOsUiForTests ??
-              (!kIsWeb && defaultTargetPlatform == TargetPlatform.macOS);
+              !useIosUi &&
+              (forceMacOsUiForTests ??
+                  (!kIsWeb && defaultTargetPlatform == TargetPlatform.macOS));
           return MaterialApp(
             title: 'QuickDrop',
-            debugShowCheckedModeBanner: !useMacOsUi,
-            theme: AppTheme.themeFor(Brightness.light, macOs: useMacOsUi),
-            darkTheme: AppTheme.themeFor(Brightness.dark, macOs: useMacOsUi),
+            debugShowCheckedModeBanner: !(useMacOsUi || useIosUi),
+            theme: AppTheme.themeFor(
+              Brightness.light,
+              macOs: useMacOsUi,
+              ios: useIosUi,
+            ),
+            darkTheme: AppTheme.themeFor(
+              Brightness.dark,
+              macOs: useMacOsUi,
+              ios: useIosUi,
+            ),
             themeMode: settings.themeMode,
             home: const HomeShell(),
           );

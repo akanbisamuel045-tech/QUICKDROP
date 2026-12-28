@@ -60,9 +60,18 @@ lib/
   flutter build apk --debug
   ```
 
-### iOS
-- `ios/Runner/Info.plist` includes `NSLocalNetworkUsageDescription`, `NSBonjourServices` (`_quickdrop._tcp`), `NSPhotoLibraryUsageDescription`, `NSCameraUsageDescription`, `NSBluetoothAlwaysUsageDescription`, and `NSBluetoothPeripheralUsageDescription`.
-- Build on macOS with Xcode (`flutter build ios`).
+### iOS (iPhone & iPad)
+- Targets **iOS 14.0+** (`ios/Podfile`, `ios/Runner.xcodeproj/project.pbxproj`, and `ios/Flutter/AppFrameworkInfo.plist`) with display name **`QuickDrop`**, native **iOS Cupertino HIG UI** (`CupertinoTabBar`, frosted `IosNavigationBar`, borderless inset grouped cards, `CupertinoAlertDialog`, `CupertinoSlidingSegmentedControl`), and friendly device name resolution via `UIDevice.current.name` (`com.quickdrop.quickdrop/platform`).
+- `ios/Runner/Info.plist` includes `NSLocalNetworkUsageDescription`, `NSBonjourServices` (`_quickdrop._tcp`), `NSPhotoLibraryUsageDescription`, `NSBluetoothAlwaysUsageDescription`, `NSBluetoothPeripheralUsageDescription`, `UIFileSharingEnabled`, and `LSSupportsOpeningDocumentsInPlace`.
+- Received files are saved automatically to **Files app → On My iPhone → QuickDrop** (`Documents/QuickDrop`), customizable in **Settings**.
+- **Build on a Mac (outputs `QuickDrop-iOS-unsigned.ipa`, plus optional Simulator build with `--simulator`):**
+  ```bash
+  chmod +x scripts/build_ios.sh
+  ./scripts/build_ios.sh
+  ```
+- **Build from Windows via GitHub Actions (no Mac required):**
+  Push this repository to GitHub and run the **Build QuickDrop for iOS** workflow ([.github/workflows/build_ios.yml](.github/workflows/build_ios.yml)) on `macos-latest` to download `QuickDrop-iOS-unsigned.ipa` from the run artifacts.
+- **Installing on an iPhone:** The CI archive is unsigned (`--no-codesign`). Install by re-signing with **AltStore**, **SideStore**, or **Sideloadly**, or open `ios/Runner.xcworkspace` in Xcode, pick your Apple Developer Team under *Signing & Capabilities*, connect your iPhone, and press **Run**. When prompted for Local Network access on first launch, tap **Allow**.
 
 ### macOS
 - Targets **macOS 11.0+** (`macos/Podfile` + `macos/Runner.xcodeproj/project.pbxproj`) with product name **`QuickDrop.app`**, initial window sizing (`960×680`, min `640×520`) via `window_manager` (`hiddenWindowAtLaunch()` in `MainFlutterWindow.swift`), and friendly macOS device name resolution (`Host.current().localizedName` via `com.quickdrop.quickdrop/platform`).

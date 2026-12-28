@@ -13,6 +13,7 @@ import 'package:quickdrop/presentation/providers/sender_provider.dart';
 import 'package:quickdrop/presentation/widgets/desktop_drop_zone.dart';
 import 'package:quickdrop/presentation/widgets/device_tile.dart';
 import 'package:quickdrop/presentation/widgets/direct_connect_dialog.dart';
+import 'package:quickdrop/presentation/widgets/ios_navigation_bar.dart';
 import 'package:quickdrop/presentation/widgets/macos_toolbar.dart';
 import 'package:quickdrop/presentation/widgets/transfer_item_tile.dart';
 
@@ -159,19 +160,39 @@ class SenderScreenState extends State<SenderScreen> {
     final discovery = context.watch<DiscoveryProvider>();
     final sender = context.watch<SenderProvider>();
     final macOs = isMacOsStyle(context);
+    final ios = isIosStyle(context);
+    final apple = macOs || ios;
     final isMacOS =
         macOs || (!kIsWeb && defaultTargetPlatform == TargetPlatform.macOS);
     final isDesktop =
         macOs ||
-        (!kIsWeb &&
+        (!ios &&
+            !kIsWeb &&
             (defaultTargetPlatform == TargetPlatform.windows ||
                 defaultTargetPlatform == TargetPlatform.macOS ||
                 defaultTargetPlatform == TargetPlatform.linux));
     final mod = isMacOS ? 'Cmd' : 'Ctrl';
-    final palette = macOs ? MacOsPalette.of(context) : null;
+    final macPalette = macOs ? MacOsPalette.of(context) : null;
+    final iosPalette = ios ? IosPalette.of(context) : null;
 
     final PreferredSizeWidget appBar =
-        macOs
+        ios
+            ? IosNavigationBar(
+              title: 'QuickDrop',
+              trailing: [
+                if (discovery.isScanning)
+                  const Padding(
+                    padding: EdgeInsets.symmetric(horizontal: 6),
+                    child: CupertinoActivityIndicator(radius: 8),
+                  ),
+                IosNavIconButton(
+                  icon: CupertinoIcons.refresh,
+                  tooltip: 'Refresh devices',
+                  onPressed: discovery.refresh,
+                ),
+              ],
+            )
+            : macOs
             ? MacOsToolbar(
               title: 'Send',
               actions: [
@@ -269,15 +290,24 @@ class SenderScreenState extends State<SenderScreen> {
       bottomNavigationBar: SafeArea(
         child: Container(
           padding:
-              macOs
+              ios
+                  ? const EdgeInsets.symmetric(horizontal: 16, vertical: 10)
+                  : macOs
                   ? const EdgeInsets.symmetric(horizontal: 16, vertical: 12)
                   : const EdgeInsets.fromLTRB(16, 0, 16, 16),
           decoration:
-              macOs
+              ios
                   ? BoxDecoration(
-                    color: palette!.canvas,
+                    color: iosPalette!.barBackground,
                     border: Border(
-                      top: BorderSide(color: palette.hairline, width: 0.75),
+                      top: BorderSide(color: iosPalette.hairline, width: 0.5),
+                    ),
+                  )
+                  : macOs
+                  ? BoxDecoration(
+                    color: macPalette!.canvas,
+                    border: Border(
+                      top: BorderSide(color: macPalette.hairline, width: 0.75),
                     ),
                   )
                   : null,
@@ -301,9 +331,9 @@ class SenderScreenState extends State<SenderScreen> {
                 ),
                 const SizedBox(height: 6),
                 ClipRRect(
-                  borderRadius: BorderRadius.circular(macOs ? 4 : 0),
+                  borderRadius: BorderRadius.circular(apple ? 4 : 0),
                   child: LinearProgressIndicator(
-                    minHeight: macOs ? 4 : 4,
+                    minHeight: 4,
                     value:
                         sender.isPreparingFolders ||
                                 sender.transferStatus ==
@@ -324,8 +354,8 @@ class SenderScreenState extends State<SenderScreen> {
                             ? () => _onSendPressed(context, sender)
                             : null,
                     icon: Icon(
-                      macOs ? CupertinoIcons.paperplane_fill : Icons.send,
-                      size: macOs ? 15 : 18,
+                      apple ? CupertinoIcons.paperplane_fill : Icons.send,
+                      size: apple ? 16 : 18,
                     ),
                     label: const Text('Send'),
                   ),
@@ -400,10 +430,10 @@ class _FilesSectionCard extends StatelessWidget {
                   child: OutlinedButton.icon(
                     onPressed: sender.isPicking ? null : sender.addFiles,
                     icon: Icon(
-                      isMacOsStyle(context)
+                      isAppleStyle(context)
                           ? CupertinoIcons.doc
                           : Icons.attach_file,
-                      size: isMacOsStyle(context) ? 15 : 18,
+                      size: isAppleStyle(context) ? 16 : 18,
                     ),
                     label: const Text('Add Files'),
                   ),
@@ -416,10 +446,10 @@ class _FilesSectionCard extends StatelessWidget {
                   child: OutlinedButton.icon(
                     onPressed: sender.isPicking ? null : sender.addFolder,
                     icon: Icon(
-                      isMacOsStyle(context)
+                      isAppleStyle(context)
                           ? CupertinoIcons.folder_badge_plus
                           : Icons.create_new_folder_outlined,
-                      size: isMacOsStyle(context) ? 16 : 18,
+                      size: isAppleStyle(context) ? 17 : 18,
                     ),
                     label: const Text('Add Folder'),
                   ),
@@ -487,6 +517,9 @@ class _DevicesSectionCard extends StatelessWidget {
     ];
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
+    final ios = isIosStyle(context);
+    final apple = isAppleStyle(context);
+    final iosPalette = ios ? IosPalette.of(context) : null;
 
     return Card(
       child: Padding(
@@ -505,10 +538,14 @@ class _DevicesSectionCard extends StatelessWidget {
                   Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Text(
-                        'Nearby Devices',
-                        style: theme.textTheme.titleMedium?.copyWith(
-                          fontWeight: FontWeight.w600,
+                      Flexible(
+                        child: Text(
+                          'Nearby Devices',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.titleMedium?.copyWith(
+                            fontWeight: FontWeight.w600,
+                          ),
                         ),
                       ),
                       const SizedBox(width: 8),
@@ -518,13 +555,19 @@ class _DevicesSectionCard extends StatelessWidget {
                           vertical: 2,
                         ),
                         decoration: BoxDecoration(
-                          color: colorScheme.secondaryContainer,
+                          color:
+                              ios
+                                  ? iosPalette!.subtleSurface
+                                  : colorScheme.secondaryContainer,
                           borderRadius: BorderRadius.circular(12),
                         ),
                         child: Text(
                           '${devices.length}',
                           style: theme.textTheme.labelSmall?.copyWith(
-                            color: colorScheme.onSecondaryContainer,
+                            color:
+                                ios
+                                    ? iosPalette!.textSecondary
+                                    : colorScheme.onSecondaryContainer,
                             fontWeight: FontWeight.w600,
                           ),
                         ),
@@ -542,10 +585,8 @@ class _DevicesSectionCard extends StatelessWidget {
                       }
                     },
                     icon: Icon(
-                      isMacOsStyle(context)
-                          ? CupertinoIcons.globe
-                          : Icons.lan_outlined,
-                      size: isMacOsStyle(context) ? 16 : 18,
+                      apple ? CupertinoIcons.globe : Icons.lan_outlined,
+                      size: apple ? 16 : 18,
                     ),
                     label: const Text('Connect by IP'),
                   ),

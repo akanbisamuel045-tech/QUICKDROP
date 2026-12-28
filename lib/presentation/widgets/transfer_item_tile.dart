@@ -17,8 +17,11 @@ class TransferItemTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final macOs = isMacOsStyle(context);
+    final ios = isIosStyle(context);
+    final apple = macOs || ios;
     final colorScheme = Theme.of(context).colorScheme;
-    final palette = macOs ? MacOsPalette.of(context) : null;
+    final macPalette = macOs ? MacOsPalette.of(context) : null;
+    final iosPalette = ios ? IosPalette.of(context) : null;
     final subtitle =
         item.isDirectory && item.sizeBytes == 0
             ? 'Folder'
@@ -30,19 +33,29 @@ class TransferItemTile extends StatelessWidget {
         vertical: macOs ? 7 : 8,
       ),
       decoration: BoxDecoration(
-        color: colorScheme.surfaceContainerLow,
-        borderRadius: BorderRadius.circular(macOs ? 8 : 12),
-        border: Border.all(
-          color: macOs ? palette!.hairline : colorScheme.outlineVariant,
-          width: macOs ? 0.8 : 1,
+        color: ios ? iosPalette!.subtleSurface : colorScheme.surfaceContainerLow,
+        borderRadius: BorderRadius.circular(
+          macOs
+              ? 8
+              : ios
+              ? 10
+              : 12,
         ),
+        border:
+            ios
+                ? null
+                : Border.all(
+                  color:
+                      macOs ? macPalette!.hairline : colorScheme.outlineVariant,
+                  width: macOs ? 0.8 : 1,
+                ),
       ),
       child: Row(
         children: [
           Icon(
             item.isDirectory
-                ? (macOs ? CupertinoIcons.folder_fill : Icons.folder_outlined)
-                : (macOs
+                ? (apple ? CupertinoIcons.folder_fill : Icons.folder_outlined)
+                : (apple
                     ? CupertinoIcons.doc
                     : Icons.insert_drive_file_outlined),
             size: macOs ? 18 : 22,
@@ -76,9 +89,14 @@ class TransferItemTile extends StatelessWidget {
           ),
           IconButton(
             icon: Icon(
-              macOs ? CupertinoIcons.xmark_circle_fill : Icons.close,
-              size: macOs ? 17 : 20,
-              color: macOs ? palette!.textSecondary : null,
+              apple ? CupertinoIcons.xmark_circle_fill : Icons.close,
+              size: apple ? 18 : 20,
+              color:
+                  macOs
+                      ? macPalette!.textSecondary
+                      : ios
+                      ? iosPalette!.textSecondary
+                      : null,
             ),
             tooltip: 'Remove',
             onPressed: onRemove,

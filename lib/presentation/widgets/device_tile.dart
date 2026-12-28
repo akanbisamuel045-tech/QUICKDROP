@@ -19,18 +19,32 @@ class DeviceTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final macOs = isMacOsStyle(context);
+    final ios = isIosStyle(context);
+    final apple = macOs || ios;
     final colorScheme = Theme.of(context).colorScheme;
-    final palette = macOs ? MacOsPalette.of(context) : null;
-    final radius = macOs ? 8.0 : 12.0;
+    final macPalette = macOs ? MacOsPalette.of(context) : null;
+    final iosPalette = ios ? IosPalette.of(context) : null;
+    final radius =
+        macOs
+            ? 8.0
+            : ios
+            ? 10.0
+            : 12.0;
 
     final borderColor =
         isSelected
             ? colorScheme.primary
-            : (macOs ? palette!.hairline : colorScheme.outlineVariant);
+            : (macOs
+                ? macPalette!.hairline
+                : ios
+                ? iosPalette!.hairline
+                : colorScheme.outlineVariant);
     final backgroundColor =
         isSelected
             ? (macOs
-                ? palette!.selectedPill
+                ? macPalette!.selectedPill
+                : ios
+                ? iosPalette!.selectedFill
                 : colorScheme.primaryContainer.withValues(alpha: 0.45))
             : colorScheme.surface;
 
@@ -40,11 +54,18 @@ class DeviceTile extends StatelessWidget {
         vertical: macOs ? 8 : 10,
       ),
       decoration: BoxDecoration(
-        color: macOs ? backgroundColor : null,
+        color: apple ? backgroundColor : null,
         borderRadius: BorderRadius.circular(radius),
         border: Border.all(
           color: borderColor,
-          width: isSelected ? (macOs ? 1.2 : 1.5) : (macOs ? 0.8 : 1),
+          width:
+              isSelected
+                  ? (macOs ? 1.2 : 1.4)
+                  : (macOs
+                      ? 0.8
+                      : ios
+                      ? 0.5
+                      : 1),
         ),
       ),
       child: Row(
@@ -60,7 +81,7 @@ class DeviceTile extends StatelessWidget {
                     ? colorScheme.onPrimary
                     : colorScheme.onSurfaceVariant,
             child: Icon(
-              macOs
+              apple
                   ? cupertinoIconForDeviceType(device.deviceType)
                   : iconForDeviceType(device.deviceType),
               size: macOs ? 16 : 20,
@@ -94,7 +115,7 @@ class DeviceTile extends StatelessWidget {
           ),
           if (isSelected)
             Icon(
-              macOs ? CupertinoIcons.check_mark_circled_solid : Icons.check_circle,
+              apple ? CupertinoIcons.check_mark_circled_solid : Icons.check_circle,
               color: colorScheme.primary,
               size: macOs ? 18 : 22,
             ),
@@ -110,6 +131,14 @@ class DeviceTile extends StatelessWidget {
           behavior: HitTestBehavior.opaque,
           child: content,
         ),
+      );
+    }
+
+    if (ios) {
+      return GestureDetector(
+        onTap: onTap,
+        behavior: HitTestBehavior.opaque,
+        child: content,
       );
     }
 

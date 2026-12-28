@@ -8,6 +8,7 @@ import 'package:quickdrop/core/app_theme.dart';
 import 'package:quickdrop/core/platform_firewall_notes.dart';
 import 'package:quickdrop/domain/entities/app_settings.dart';
 import 'package:quickdrop/presentation/providers/settings_provider.dart';
+import 'package:quickdrop/presentation/widgets/ios_navigation_bar.dart';
 import 'package:quickdrop/presentation/widgets/macos_toolbar.dart';
 
 /// Settings screen for customizing device name, save folder, transfer behavior, and theme.
@@ -81,25 +82,48 @@ class SettingsScreen extends StatelessWidget {
     BuildContext context,
     SettingsProvider settings,
   ) async {
+    final ios = isIosStyle(context);
     final confirmed = await showDialog<bool>(
       context: context,
       builder:
-          (dialogContext) => AlertDialog(
-            title: const Text('Reset All Settings?'),
-            content: const Text(
-              'This restores your default device name, Downloads/QuickDrop save folder, theme, and transfer preferences.',
-            ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.of(dialogContext).pop(false),
-                child: const Text('Cancel'),
-              ),
-              FilledButton(
-                onPressed: () => Navigator.of(dialogContext).pop(true),
-                child: const Text('Reset'),
-              ),
-            ],
-          ),
+          (dialogContext) =>
+              ios
+                  ? CupertinoAlertDialog(
+                    title: const Text('Reset All Settings?'),
+                    content: const Padding(
+                      padding: EdgeInsets.only(top: 6),
+                      child: Text(
+                        'This restores your default device name, QuickDrop save folder, theme, and transfer preferences.',
+                      ),
+                    ),
+                    actions: [
+                      CupertinoDialogAction(
+                        onPressed: () => Navigator.of(dialogContext).pop(false),
+                        child: const Text('Cancel'),
+                      ),
+                      CupertinoDialogAction(
+                        isDestructiveAction: true,
+                        onPressed: () => Navigator.of(dialogContext).pop(true),
+                        child: const Text('Reset'),
+                      ),
+                    ],
+                  )
+                  : AlertDialog(
+                    title: const Text('Reset All Settings?'),
+                    content: const Text(
+                      'This restores your default device name, Downloads/QuickDrop save folder, theme, and transfer preferences.',
+                    ),
+                    actions: [
+                      TextButton(
+                        onPressed: () => Navigator.of(dialogContext).pop(false),
+                        child: const Text('Cancel'),
+                      ),
+                      FilledButton(
+                        onPressed: () => Navigator.of(dialogContext).pop(true),
+                        child: const Text('Reset'),
+                      ),
+                    ],
+                  ),
     );
 
     if (confirmed == true) {
@@ -116,12 +140,16 @@ class SettingsScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final macOs = isMacOsStyle(context);
+    final ios = isIosStyle(context);
+    final apple = macOs || ios;
     final settings = context.watch<SettingsProvider>();
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
     final showWindowsFirewall =
         isWindowsOverride ??
         (!kIsWeb && defaultTargetPlatform == TargetPlatform.windows);
+    final defaultFolderLabel =
+        ios ? 'Default: On My iPhone › QuickDrop' : 'Default: Downloads/QuickDrop';
 
     final settingsList = ListView(
       padding: EdgeInsets.all(macOs ? 20 : 16),
@@ -131,19 +159,27 @@ class SettingsScreen extends StatelessWidget {
             child: Column(
               children: [
                 ListTile(
-                  leading: const Icon(Icons.devices_outlined),
+                  leading: Icon(
+                    ios ? CupertinoIcons.device_phone_portrait : Icons.devices_outlined,
+                  ),
                   title: const Text('Device Name'),
                   subtitle: Text(
                     settings.hasCustomDeviceName
                         ? '${settings.effectiveDeviceName} (default: ${settings.defaultDeviceName})'
                         : '${settings.effectiveDeviceName} • Using device default',
                   ),
-                  trailing: const Icon(Icons.edit_outlined),
+                  trailing: Icon(
+                    ios ? CupertinoIcons.chevron_right : Icons.edit_outlined,
+                    size: ios ? 18 : 22,
+                    color: ios ? IosPalette.of(context).textSecondary : null,
+                  ),
                   onTap: () => _showEditDeviceNameDialog(context, settings),
                 ),
-                const Divider(height: 1),
+                Divider(height: 1, indent: ios ? 54 : 0),
                 ListTile(
-                  leading: const Icon(Icons.fingerprint),
+                  leading: Icon(
+                    ios ? CupertinoIcons.number : Icons.fingerprint,
+                  ),
                   title: const Text('Device ID'),
                   subtitle: Text(
                     settings.deviceId,
@@ -167,9 +203,12 @@ class SettingsScreen extends StatelessWidget {
                   Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Padding(
-                        padding: EdgeInsets.only(top: 2),
-                        child: Icon(Icons.folder_outlined),
+                      Padding(
+                        padding: const EdgeInsets.only(top: 2),
+                        child: Icon(
+                          ios ? CupertinoIcons.folder : Icons.folder_outlined,
+                          color: ios ? IosPalette.of(context).accent : null,
+                        ),
                       ),
                       const SizedBox(width: 16),
                       Expanded(
@@ -186,7 +225,9 @@ class SettingsScreen extends StatelessWidget {
                             Text(
                               settings.effectiveSavePath.isNotEmpty
                                   ? settings.effectiveSavePath
-                                  : 'Downloads/QuickDrop',
+                                  : (ios
+                                      ? 'On My iPhone › QuickDrop'
+                                      : 'Downloads/QuickDrop'),
                               style: theme.textTheme.bodySmall?.copyWith(
                                 fontFamily: 'monospace',
                                 color: colorScheme.onSurfaceVariant,
@@ -196,7 +237,7 @@ class SettingsScreen extends StatelessWidget {
                             Text(
                               settings.hasCustomSavePath
                                   ? 'Custom folder'
-                                  : 'Default: Downloads/QuickDrop',
+                                  : defaultFolderLabel,
                               style: theme.textTheme.labelSmall?.copyWith(
                                 color: colorScheme.onSurfaceVariant,
                               ),
@@ -222,7 +263,12 @@ class SettingsScreen extends StatelessWidget {
                     children: [
                       OutlinedButton.icon(
                         onPressed: settings.pickSaveDirectory,
-                        icon: const Icon(Icons.folder_open_outlined, size: 18),
+                        icon: Icon(
+                          ios
+                              ? CupertinoIcons.folder_open
+                              : Icons.folder_open_outlined,
+                          size: 18,
+                        ),
                         label: const Text('Change Folder'),
                       ),
                       TextButton(
@@ -244,7 +290,11 @@ class SettingsScreen extends StatelessWidget {
             child: Column(
               children: [
                 SwitchListTile.adaptive(
-                  secondary: const Icon(Icons.check_circle_outline),
+                  secondary: Icon(
+                    ios
+                        ? CupertinoIcons.check_mark_circled
+                        : Icons.check_circle_outline,
+                  ),
                   title: const Text('Auto-Accept Transfers'),
                   subtitle: const Text(
                     'Accept incoming files automatically without asking',
@@ -252,9 +302,11 @@ class SettingsScreen extends StatelessWidget {
                   value: settings.autoAcceptTransfers,
                   onChanged: settings.setAutoAcceptTransfers,
                 ),
-                const Divider(height: 1),
+                Divider(height: 1, indent: ios ? 54 : 0),
                 SwitchListTile.adaptive(
-                  secondary: const Icon(Icons.wifi_tethering),
+                  secondary: Icon(
+                    ios ? CupertinoIcons.antenna_radiowaves_left_right : Icons.wifi_tethering,
+                  ),
                   title: const Text('Auto-Start Receiving'),
                   subtitle: const Text(
                     'Turn on Ready to Receive automatically when QuickDrop opens',
@@ -262,9 +314,11 @@ class SettingsScreen extends StatelessWidget {
                   value: settings.autoStartReceiving,
                   onChanged: settings.setAutoStartReceiving,
                 ),
-                const Divider(height: 1),
+                Divider(height: 1, indent: ios ? 54 : 0),
                 SwitchListTile.adaptive(
-                  secondary: const Icon(Icons.screen_lock_portrait_outlined),
+                  secondary: Icon(
+                    ios ? CupertinoIcons.sun_max : Icons.screen_lock_portrait_outlined,
+                  ),
                   title: const Text('Keep Screen Awake'),
                   subtitle: const Text(
                     'Prevent the device from sleeping during active transfers',
@@ -272,12 +326,18 @@ class SettingsScreen extends StatelessWidget {
                   value: settings.keepScreenAwake,
                   onChanged: settings.setKeepScreenAwake,
                 ),
-                const Divider(height: 1),
+                Divider(height: 1, indent: ios ? 54 : 0),
                 ListTile(
-                  leading: const Icon(Icons.settings_ethernet),
+                  leading: Icon(
+                    ios ? CupertinoIcons.slider_horizontal_3 : Icons.settings_ethernet,
+                  ),
                   title: const Text('Transfer Port'),
                   subtitle: Text('${settings.serverPort}'),
-                  trailing: const Icon(Icons.edit_outlined),
+                  trailing: Icon(
+                    ios ? CupertinoIcons.chevron_right : Icons.edit_outlined,
+                    size: ios ? 18 : 22,
+                    color: ios ? IosPalette.of(context).textSecondary : null,
+                  ),
                   onTap: () => _showEditPortDialog(context, settings),
                 ),
               ],
@@ -291,7 +351,7 @@ class SettingsScreen extends StatelessWidget {
               child: SizedBox(
                 width: double.infinity,
                 child:
-                    macOs
+                    apple
                         ? CupertinoSlidingSegmentedControl<AppThemePreference>(
                           groupValue: settings.themePreference,
                           children: const <AppThemePreference, Widget>{
@@ -358,16 +418,29 @@ class SettingsScreen extends StatelessWidget {
                   const Divider(height: 1),
                 ],
                 ListTile(
-                  leading: const Icon(Icons.restore_outlined),
-                  title: const Text('Reset All Settings'),
+                  leading: Icon(
+                    ios ? CupertinoIcons.arrow_counterclockwise : Icons.restore_outlined,
+                    color: ios ? IosPalette.of(context).destructiveRed : null,
+                  ),
+                  title: Text(
+                    'Reset All Settings',
+                    style:
+                        ios
+                            ? TextStyle(
+                              color: IosPalette.of(context).destructiveRed,
+                            )
+                            : null,
+                  ),
                   subtitle: const Text('Restore defaults for name, folder, and preferences'),
                   onTap: () => _confirmResetAll(context, settings),
                 ),
-                const Divider(height: 1),
-                const ListTile(
-                  leading: Icon(Icons.info_outline),
-                  title: Text('About QuickDrop'),
-                  subtitle: Text('Version 1.0.0 • TLS encrypted local transfers'),
+                Divider(height: 1, indent: ios ? 54 : 0),
+                ListTile(
+                  leading: Icon(
+                    ios ? CupertinoIcons.info_circle : Icons.info_outline,
+                  ),
+                  title: const Text('About QuickDrop'),
+                  subtitle: const Text('Version 1.0.0 • TLS encrypted local transfers'),
                 ),
               ],
             ),
@@ -377,7 +450,9 @@ class SettingsScreen extends StatelessWidget {
 
     return Scaffold(
       appBar:
-          macOs
+          ios
+              ? const IosNavigationBar(title: 'Settings')
+              : macOs
               ? const MacOsToolbar(title: 'Settings')
               : AppBar(title: const Text('Settings')),
       body:
@@ -400,6 +475,23 @@ class _SectionHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final ios = isIosStyle(context);
+    if (ios) {
+      final palette = IosPalette.of(context);
+      return Padding(
+        padding: const EdgeInsets.only(left: 16, bottom: 6),
+        child: Text(
+          title.toUpperCase(),
+          style: TextStyle(
+            fontSize: 13,
+            fontWeight: FontWeight.w500,
+            letterSpacing: -0.08,
+            color: palette.textSecondary,
+          ),
+        ),
+      );
+    }
+
     return Padding(
       padding: const EdgeInsets.only(left: 4, bottom: 8),
       child: Text(

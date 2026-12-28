@@ -105,6 +105,8 @@ class DartIoLocalNetworkInfoService implements LocalNetworkInfoService {
       'stf',
       'vmenet',
       'ap1',
+      'pdp_ip',
+      'ipsec',
     ];
     for (final keyword in virtualKeywords) {
       if (lower.contains(keyword)) return true;

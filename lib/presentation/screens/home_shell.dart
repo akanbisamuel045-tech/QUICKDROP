@@ -1,3 +1,4 @@
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -74,9 +75,51 @@ class _HomeShellState extends State<HomeShell> {
     super.dispose();
   }
 
-  Widget _buildReceiveIcon({required bool selected, required int pendingCount}) {
-    final icon = Icon(selected ? Icons.download : Icons.download_outlined);
+  Widget _buildReceiveIcon({
+    required bool selected,
+    required int pendingCount,
+    bool ios = false,
+  }) {
+    final icon = Icon(
+      ios
+          ? (selected
+              ? CupertinoIcons.arrow_down_circle_fill
+              : CupertinoIcons.arrow_down_circle)
+          : (selected ? Icons.download : Icons.download_outlined),
+    );
     if (pendingCount <= 0) return icon;
+
+    if (ios) {
+      return Stack(
+        clipBehavior: Clip.none,
+        children: [
+          icon,
+          Positioned(
+            top: -4,
+            right: -9,
+            child: Container(
+              constraints: const BoxConstraints(minWidth: 17, minHeight: 17),
+              padding: const EdgeInsets.symmetric(horizontal: 4),
+              decoration: const BoxDecoration(
+                color: Color(0xFFFF3B30),
+                shape: BoxShape.rectangle,
+                borderRadius: BorderRadius.all(Radius.circular(9)),
+              ),
+              alignment: Alignment.center,
+              child: Text(
+                '$pendingCount',
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 11,
+                  fontWeight: FontWeight.w600,
+                  height: 1.1,
+                ),
+              ),
+            ),
+          ),
+        ],
+      );
+    }
 
     return Badge(
       label: Text('$pendingCount'),
@@ -89,6 +132,7 @@ class _HomeShellState extends State<HomeShell> {
     PermissionCheckResult status,
     AppLifecycleCoordinator coordinator,
   ) {
+    final ios = isIosStyle(context);
     final colorScheme = Theme.of(context).colorScheme;
     final message =
         status.message ??
@@ -101,7 +145,7 @@ class _HomeShellState extends State<HomeShell> {
         child: Row(
           children: [
             Icon(
-              Icons.wifi_off,
+              ios ? CupertinoIcons.wifi_slash : Icons.wifi_off,
               color: colorScheme.onErrorContainer,
               size: 20,
             ),
@@ -154,7 +198,9 @@ class _HomeShellState extends State<HomeShell> {
     final discovery = context.read<DiscoveryProvider>();
     final sender = context.read<SenderProvider>();
     final macOs = isMacOsStyle(context);
-    final isMacOS = macOs || (!kIsWeb && defaultTargetPlatform == TargetPlatform.macOS);
+    final ios = isIosStyle(context);
+    final isMacOS =
+        macOs || (!kIsWeb && defaultTargetPlatform == TargetPlatform.macOS);
 
     final tabs = IndexedStack(
       index: _selectedIndex,
@@ -183,7 +229,49 @@ class _HomeShellState extends State<HomeShell> {
             : tabs;
 
     final Widget shell;
-    if (macOs) {
+    if (ios) {
+      final palette = IosPalette.of(context);
+      shell = Scaffold(
+        body: content,
+        bottomNavigationBar: CupertinoTabBar(
+          currentIndex: _selectedIndex,
+          onTap: (index) {
+            setState(() => _selectedIndex = index);
+          },
+          backgroundColor: palette.barBackground,
+          activeColor: palette.accent,
+          inactiveColor: palette.textSecondary,
+          border: Border(
+            top: BorderSide(color: palette.hairline, width: 0.5),
+          ),
+          items: [
+            const BottomNavigationBarItem(
+              icon: Icon(CupertinoIcons.paperplane),
+              activeIcon: Icon(CupertinoIcons.paperplane_fill),
+              label: 'Send',
+            ),
+            BottomNavigationBarItem(
+              icon: _buildReceiveIcon(
+                selected: false,
+                pendingCount: pendingCount,
+                ios: true,
+              ),
+              activeIcon: _buildReceiveIcon(
+                selected: true,
+                pendingCount: pendingCount,
+                ios: true,
+              ),
+              label: 'Receive',
+            ),
+            const BottomNavigationBarItem(
+              icon: Icon(CupertinoIcons.gear),
+              activeIcon: Icon(CupertinoIcons.gear_solid),
+              label: 'Settings',
+            ),
+          ],
+        ),
+      );
+    } else if (macOs) {
       shell = Scaffold(
         body: Row(
           children: [
