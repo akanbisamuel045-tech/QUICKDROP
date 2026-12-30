@@ -57,7 +57,10 @@ lib/
 - **JDK Note:** If Android Studio's bundled JBR is Java 25 (incompatible with Gradle 8.10.2), build with JDK 21:
   ```powershell
   $env:GRADLE_OPTS = '-Dorg.gradle.java.home="C:\Program Files\Eclipse Adoptium\jdk-21.0.13.10002-hotspot"'
-  flutter build apk --debug
+  # Recommended small Release APKs (~18–20 MB each with R8 shrinking):
+  flutter build apk --release --split-per-abi
+  # Or a single universal Release APK (~56 MB):
+  flutter build apk --release
   ```
 
 ### iOS (iPhone & iPad)
