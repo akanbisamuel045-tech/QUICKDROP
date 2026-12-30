@@ -1,13 +1,19 @@
 package com.quickdrop.quickdrop
 
+import android.app.DownloadManager
+import android.content.ContentUris
 import android.content.ContentValues
 import android.content.Context
+import android.content.Intent
 import android.media.MediaScannerConnection
+import android.net.Uri
 import android.net.wifi.WifiManager
 import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
 import android.provider.Settings
+import android.webkit.MimeTypeMap
+import androidx.core.content.FileProvider
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -88,6 +94,24 @@ class MainActivity : FlutterActivity() {
                     "releaseMulticastLock" -> {
                         releaseMulticastLock()
                         result.success(true)
+                    }
+                    "openFile" -> {
+                        val path = call.argument<String>("path")
+                        val isDirectory = call.argument<Boolean>("isDirectory") ?: false
+                        if (path.isNullOrBlank()) {
+                            result.error("INVALID_ARGS", "path is required", null)
+                            return@setMethodCallHandler
+                        }
+                        try {
+                            val opened = openSavedItem(path = path, isDirectory = isDirectory)
+                            result.success(opened)
+                        } catch (error: Throwable) {
+                            result.error(
+                                "OPEN_FAILED",
+                                error.message ?: error.javaClass.simpleName,
+                                null
+                            )
+                        }
                     }
                     else -> result.notImplemented()
                 }
@@ -310,5 +334,105 @@ class MainActivity : FlutterActivity() {
             null
         )
         return destFile.absolutePath
+    }
+
+    private fun openSavedItem(path: String, isDirectory: Boolean): Boolean {
+        if (isDirectory) {
+            val intent = Intent(DownloadManager.ACTION_VIEW_DOWNLOADS).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            return try {
+                startActivity(intent)
+                true
+            } catch (_: Throwable) {
+                false
+            }
+        }
+
+        val file = File(path)
+        val uri: Uri = resolveViewUri(path, file)
+            ?: throw IllegalStateException("File not found: $path")
+        val mimeType = resolveMimeType(file.name)
+
+        val viewIntent = Intent(Intent.ACTION_VIEW).apply {
+            setDataAndType(uri, mimeType)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+
+        if (viewIntent.resolveActivity(packageManager) != null) {
+            startActivity(viewIntent)
+            return true
+        }
+
+        val fallbackIntent = Intent(Intent.ACTION_VIEW).apply {
+            setDataAndType(uri, "*/*")
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        val chooser = Intent.createChooser(fallbackIntent, "Open with").apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        return try {
+            startActivity(chooser)
+            true
+        } catch (_: Throwable) {
+            false
+        }
+    }
+
+    private fun resolveViewUri(path: String, file: File): Uri? {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            val normalized = path.replace('\\', '/')
+            val match = when {
+                normalized.startsWith("/storage/emulated/0/Download/") ->
+                    Pair(MediaStore.Downloads.EXTERNAL_CONTENT_URI, "Download/")
+                normalized.startsWith("/storage/emulated/0/Documents/") ->
+                    Pair(MediaStore.Files.getContentUri("external"), "Documents/")
+                else -> null
+            }
+
+            if (match != null) {
+                val (collectionUri, rootPrefix) = match
+                val relativePart = normalized.substringAfter("/storage/emulated/0/")
+                val lastSlash = relativePart.lastIndexOf('/')
+                val relDir = if (lastSlash >= 0) relativePart.substring(0, lastSlash + 1) else rootPrefix
+                val displayName = if (lastSlash >= 0) relativePart.substring(lastSlash + 1) else file.name
+
+                try {
+                    contentResolver.query(
+                        collectionUri,
+                        arrayOf(MediaStore.MediaColumns._ID),
+                        "${MediaStore.MediaColumns.DISPLAY_NAME} = ? AND ${MediaStore.MediaColumns.RELATIVE_PATH} = ?",
+                        arrayOf(displayName, relDir),
+                        "${MediaStore.MediaColumns.DATE_ADDED} DESC"
+                    )?.use { cursor ->
+                        if (cursor.moveToFirst()) {
+                            val id = cursor.getLong(0)
+                            return ContentUris.withAppendedId(collectionUri, id)
+                        }
+                    }
+                } catch (_: Throwable) {
+                }
+            }
+        }
+
+        if (!file.exists()) {
+            return null
+        }
+
+        return FileProvider.getUriForFile(
+            this,
+            "$packageName.fileprovider",
+            file
+        )
+    }
+
+    private fun resolveMimeType(fileName: String): String {
+        val ext = fileName.substringAfterLast('.', "").lowercase()
+        if (ext.isNotEmpty()) {
+            MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext)?.let { return it }
+        }
+        return "*/*"
     }
 }

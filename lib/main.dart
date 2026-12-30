@@ -7,6 +7,7 @@ import 'package:quickdrop/data/datasources/ble_discovery_datasource.dart';
 import 'package:quickdrop/data/datasources/desktop_window_service.dart';
 import 'package:quickdrop/data/datasources/device_info_service.dart';
 import 'package:quickdrop/data/datasources/download_directory_service.dart';
+import 'package:quickdrop/data/datasources/file_opener_service.dart';
 import 'package:quickdrop/data/datasources/file_picker_datasource.dart';
 import 'package:quickdrop/data/datasources/http_transfer_client.dart';
 import 'package:quickdrop/data/datasources/local_http_server.dart';
@@ -48,6 +49,7 @@ class QuickDropApp extends StatelessWidget {
   final BleDiscoveryDatasource? bleDiscoveryDatasource;
   final DeviceInfoService? deviceInfoService;
   final DownloadDirectoryService? downloadDirectoryService;
+  final FileOpenerService? fileOpenerService;
   final SettingsStorageService? settingsStorageService;
   final String? localDeviceId;
   final DiscoveredDevice? localDevice;
@@ -67,6 +69,7 @@ class QuickDropApp extends StatelessWidget {
     this.bleDiscoveryDatasource,
     this.deviceInfoService,
     this.downloadDirectoryService,
+    this.fileOpenerService,
     this.settingsStorageService,
     this.localDeviceId,
     this.localDevice,
@@ -169,6 +172,9 @@ class QuickDropApp extends StatelessWidget {
               (_) =>
                   downloadDirectoryService ??
                   const PlatformDownloadDirectoryService(),
+        ),
+        Provider<FileOpenerService>(
+          create: (_) => fileOpenerService ?? const PlatformFileOpenerService(),
         ),
         Provider<SettingsStorageService>(
           create:

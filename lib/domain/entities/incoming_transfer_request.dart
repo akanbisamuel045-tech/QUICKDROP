@@ -9,6 +9,7 @@ class IncomingTransferRequest {
   final TransferStatus status;
   final DateTime receivedAt;
   final double progress;
+  final String? savedPath;
 
   IncomingTransferRequest({
     required this.id,
@@ -17,6 +18,7 @@ class IncomingTransferRequest {
     required this.status,
     required this.receivedAt,
     double progress = 0.0,
+    this.savedPath,
   }) : items = List<TransferItem>.unmodifiable(items),
        progress = progress.clamp(0.0, 1.0).toDouble();
 
@@ -31,6 +33,7 @@ class IncomingTransferRequest {
     TransferStatus? status,
     DateTime? receivedAt,
     double? progress,
+    String? savedPath,
   }) {
     return IncomingTransferRequest(
       id: id ?? this.id,
@@ -39,6 +42,7 @@ class IncomingTransferRequest {
       status: status ?? this.status,
       receivedAt: receivedAt ?? this.receivedAt,
       progress: progress ?? this.progress,
+      savedPath: savedPath ?? this.savedPath,
     );
   }
 
@@ -51,12 +55,20 @@ class IncomingTransferRequest {
         _listEquals(other.items, items) &&
         other.status == status &&
         other.receivedAt == receivedAt &&
-        other.progress == progress;
+        other.progress == progress &&
+        other.savedPath == savedPath;
   }
 
   @override
-  int get hashCode =>
-      Object.hash(id, sender, Object.hashAll(items), status, receivedAt, progress);
+  int get hashCode => Object.hash(
+    id,
+    sender,
+    Object.hashAll(items),
+    status,
+    receivedAt,
+    progress,
+    savedPath,
+  );
 
   @override
   String toString() {
@@ -66,7 +78,8 @@ class IncomingTransferRequest {
         'items: $items, '
         'status: $status, '
         'receivedAt: $receivedAt, '
-        'progress: $progress'
+        'progress: $progress, '
+        'savedPath: $savedPath'
         ')';
   }
 }

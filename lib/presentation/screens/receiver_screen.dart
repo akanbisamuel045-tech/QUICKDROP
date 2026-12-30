@@ -1,13 +1,17 @@
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:path/path.dart' as p;
 import 'package:provider/provider.dart';
 import 'package:quickdrop/core/app_theme.dart';
 import 'package:quickdrop/core/platform_firewall_notes.dart';
+import 'package:quickdrop/data/datasources/file_opener_service.dart';
+import 'package:quickdrop/domain/entities/incoming_transfer_request.dart';
 import 'package:quickdrop/domain/entities/transfer_payload.dart';
 import 'package:quickdrop/presentation/providers/receiver_provider.dart';
 import 'package:quickdrop/presentation/providers/settings_provider.dart';
 import 'package:quickdrop/presentation/widgets/device_tile.dart';
+import 'package:quickdrop/presentation/widgets/file_received_dialog.dart';
 import 'package:quickdrop/presentation/widgets/incoming_request_dialog.dart';
 import 'package:quickdrop/presentation/widgets/incoming_transfer_progress_dialog.dart';
 import 'package:quickdrop/presentation/widgets/incoming_transfer_tile.dart';
@@ -17,8 +21,13 @@ import 'package:quickdrop/presentation/widgets/macos_toolbar.dart';
 /// Main Receive screen managing local visibility and incoming transfer queue.
 class ReceiverScreen extends StatefulWidget {
   final bool? isWindowsOverride;
+  final FileOpenerService? fileOpenerService;
 
-  const ReceiverScreen({super.key, this.isWindowsOverride});
+  const ReceiverScreen({
+    super.key,
+    this.isWindowsOverride,
+    this.fileOpenerService,
+  });
 
   @override
   State<ReceiverScreen> createState() => _ReceiverScreenState();
@@ -28,7 +37,9 @@ class _ReceiverScreenState extends State<ReceiverScreen> {
   ReceiverProvider? _receiverProvider;
   String? _shownDialogRequestId;
   String? _shownProgressRequestId;
+  String? _shownCompletedRequestId;
   final Set<String> _handledProgressRequestIds = <String>{};
+  final Set<String> _handledCompletedRequestIds = <String>{};
 
   @override
   void didChangeDependencies() {
@@ -40,6 +51,7 @@ class _ReceiverScreenState extends State<ReceiverScreen> {
       provider.addListener(_onReceiverChanged);
       _schedulePromptIfNeeded();
       _scheduleProgressDialogIfNeeded();
+      _scheduleCompletedDialogIfNeeded();
     }
   }
 
@@ -53,16 +65,20 @@ class _ReceiverScreenState extends State<ReceiverScreen> {
   void _onReceiverChanged() {
     _schedulePromptIfNeeded();
     _scheduleProgressDialogIfNeeded();
+    _scheduleCompletedDialogIfNeeded();
   }
+
+  bool get _hasAnyDialogOpen =>
+      _shownDialogRequestId != null ||
+      _shownProgressRequestId != null ||
+      _shownCompletedRequestId != null;
 
   void _schedulePromptIfNeeded() {
     final provider = _receiverProvider;
     if (provider == null) return;
 
     final prompt = provider.activePrompt;
-    if (prompt == null ||
-        _shownDialogRequestId != null ||
-        _shownProgressRequestId != null) {
+    if (prompt == null || _hasAnyDialogOpen) {
       return;
     }
 
@@ -72,6 +88,8 @@ class _ReceiverScreenState extends State<ReceiverScreen> {
       final active = provider.activePrompt;
       if (active == null || active.id != prompt.id) {
         _shownDialogRequestId = null;
+        _scheduleProgressDialogIfNeeded();
+        _scheduleCompletedDialogIfNeeded();
         return;
       }
 
@@ -93,16 +111,14 @@ class _ReceiverScreenState extends State<ReceiverScreen> {
       }
 
       _scheduleProgressDialogIfNeeded();
+      _scheduleCompletedDialogIfNeeded();
       _schedulePromptIfNeeded();
     });
   }
 
   void _scheduleProgressDialogIfNeeded() {
     final provider = _receiverProvider;
-    if (provider == null) return;
-    if (_shownDialogRequestId != null || _shownProgressRequestId != null) {
-      return;
-    }
+    if (provider == null || _hasAnyDialogOpen) return;
 
     final active = provider.activeTransfer;
     if (active == null || _handledProgressRequestIds.contains(active.id)) {
@@ -114,10 +130,7 @@ class _ReceiverScreenState extends State<ReceiverScreen> {
 
   void _openProgressDialogFor(String requestId, {bool immediate = false}) {
     final provider = _receiverProvider;
-    if (provider == null) return;
-    if (_shownDialogRequestId != null || _shownProgressRequestId != null) {
-      return;
-    }
+    if (provider == null || _hasAnyDialogOpen) return;
 
     _shownProgressRequestId = requestId;
     _handledProgressRequestIds.add(requestId);
@@ -142,6 +155,7 @@ class _ReceiverScreenState extends State<ReceiverScreen> {
       _shownProgressRequestId = null;
       if (!mounted) return;
 
+      _scheduleCompletedDialogIfNeeded();
       _schedulePromptIfNeeded();
       _scheduleProgressDialogIfNeeded();
     }
@@ -153,6 +167,92 @@ class _ReceiverScreenState extends State<ReceiverScreen> {
         launchDialog();
       });
     }
+  }
+
+  void _scheduleCompletedDialogIfNeeded() {
+    final provider = _receiverProvider;
+    if (provider == null || _hasAnyDialogOpen) return;
+
+    IncomingTransferRequest? completed;
+    for (final request in provider.queue) {
+      if (request.status == TransferStatus.completed &&
+          !_handledCompletedRequestIds.contains(request.id)) {
+        completed = request;
+        break;
+      }
+    }
+    if (completed == null) return;
+
+    final request = completed;
+    _shownCompletedRequestId = request.id;
+    _handledCompletedRequestIds.add(request.id);
+
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (!mounted) {
+        _shownCompletedRequestId = null;
+        return;
+      }
+
+      await showDialog<bool>(
+        context: context,
+        barrierDismissible: false,
+        builder:
+            (_) => FileReceivedDialog(
+              request: request,
+              onOpen: () => _openReceivedItem(request),
+            ),
+      );
+
+      _shownCompletedRequestId = null;
+      if (!mounted) return;
+
+      _scheduleCompletedDialogIfNeeded();
+      _schedulePromptIfNeeded();
+      _scheduleProgressDialogIfNeeded();
+    });
+  }
+
+  FileOpenerService _resolveFileOpener() {
+    if (widget.fileOpenerService != null) {
+      return widget.fileOpenerService!;
+    }
+    try {
+      return context.read<FileOpenerService>();
+    } on ProviderNotFoundException {
+      return const PlatformFileOpenerService();
+    }
+  }
+
+  Future<void> _openReceivedItem(IncomingTransferRequest request) async {
+    final opener = _resolveFileOpener();
+    final isMultiItem = request.items.length > 1;
+    final rawSavedPath =
+        request.savedPath?.trim().isNotEmpty == true
+            ? request.savedPath!.trim()
+            : (_receiverProvider?.activeSaveDirectory?.trim() ?? '');
+
+    final String targetPath;
+    final bool isDirectory;
+    if (isMultiItem) {
+      targetPath =
+          _receiverProvider?.activeSaveDirectory?.trim().isNotEmpty == true
+              ? _receiverProvider!.activeSaveDirectory!.trim()
+              : (rawSavedPath.isNotEmpty ? p.dirname(rawSavedPath) : '');
+      isDirectory = true;
+    } else {
+      targetPath = rawSavedPath;
+      isDirectory = request.items.isNotEmpty && request.items.first.isDirectory;
+    }
+
+    final errorMessage = await opener.openFile(
+      targetPath,
+      isDirectory: isDirectory,
+    );
+    if (!mounted || errorMessage == null) return;
+
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(errorMessage)));
   }
 
   void _showWindowsFirewallDialog(BuildContext context) {

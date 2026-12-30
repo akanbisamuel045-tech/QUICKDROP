@@ -306,7 +306,7 @@ class ReceiverProvider extends ChangeNotifier {
             String? savedPath,
             String? error,
           }) {
-            updateStatus(requestId, status);
+            updateStatus(requestId, status, savedPath: savedPath);
           },
           onItemSaved:
               destination.target != null && _downloadDirectoryService != null
@@ -559,8 +559,12 @@ class ReceiverProvider extends ChangeNotifier {
     _notifySafely();
   }
 
-  /// Updates the lifecycle [status] for [requestId].
-  void updateStatus(String requestId, TransferStatus status) {
+  /// Updates the lifecycle [status] and optional [savedPath] for [requestId].
+  void updateStatus(
+    String requestId,
+    TransferStatus status, {
+    String? savedPath,
+  }) {
     if (_disposed) return;
 
     final index = _queue.indexWhere((item) => item.id == requestId);
@@ -570,9 +574,17 @@ class ReceiverProvider extends ChangeNotifier {
       _promptedRequestIds.add(requestId);
     }
 
+    final resolvedSavedPath =
+        savedPath?.trim().isNotEmpty == true
+            ? savedPath!.trim()
+            : (status == TransferStatus.completed
+                ? (_queue[index].savedPath ?? activeSaveDirectory)
+                : _queue[index].savedPath);
+
     _queue[index] = _queue[index].copyWith(
       status: status,
       progress: status == TransferStatus.completed ? 1.0 : null,
+      savedPath: resolvedSavedPath,
     );
     _notifySafely();
   }

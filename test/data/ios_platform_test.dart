@@ -128,6 +128,8 @@ void main() {
         expect(appDelegate, contains('com.quickdrop.quickdrop/platform'));
         expect(appDelegate, contains('getDeviceName'));
         expect(appDelegate, contains('UIDevice.current.name'));
+        expect(appDelegate, contains('openFile'));
+        expect(appDelegate, contains('UIDocumentInteractionController'));
 
         final buildScript = File('scripts/build_ios.sh').readAsStringSync();
         expect(

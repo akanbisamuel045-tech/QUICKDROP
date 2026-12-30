@@ -1,11 +1,13 @@
 import 'dart:async';
 import 'dart:io' show SecurityContext;
 
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 import 'package:quickdrop/core/app_constants.dart';
 import 'package:quickdrop/core/app_theme.dart';
+import 'package:quickdrop/data/datasources/file_opener_service.dart';
 import 'package:quickdrop/data/datasources/file_picker_datasource.dart';
 import 'package:quickdrop/domain/entities/discovered_device.dart';
 import 'package:quickdrop/domain/entities/incoming_transfer_request.dart';
@@ -15,6 +17,7 @@ import 'package:quickdrop/domain/repositories/transfer_repository.dart';
 import 'package:quickdrop/main.dart';
 import 'package:quickdrop/presentation/providers/receiver_provider.dart';
 import 'package:quickdrop/presentation/screens/receiver_screen.dart';
+import 'package:quickdrop/presentation/widgets/file_received_dialog.dart';
 import 'package:quickdrop/presentation/widgets/incoming_request_dialog.dart';
 import 'package:quickdrop/presentation/widgets/incoming_transfer_progress_dialog.dart';
 import 'package:quickdrop/presentation/widgets/incoming_transfer_tile.dart';
@@ -92,6 +95,17 @@ class _StubTransferServer implements TransferServerRepository {
 
   @override
   Future<void> stop() async {}
+}
+
+class _FakeFileOpenerService implements FileOpenerService {
+  final List<({String path, bool isDirectory})> openedItems =
+      <({String path, bool isDirectory})>[];
+
+  @override
+  Future<String?> openFile(String path, {bool isDirectory = false}) async {
+    openedItems.add((path: path, isDirectory: isDirectory));
+    return null;
+  }
 }
 
 class _StubTransferClient implements TransferClientRepository {
@@ -270,7 +284,7 @@ void main() {
     });
 
     testWidgets(
-      'shows circular percentage popup during incoming transfer and updates live to 100%',
+      'shows circular percentage popup during incoming transfer, then FileReceivedDialog with 5s auto-close countdown',
       (tester) async {
         await pumpReceiver(tester);
 
@@ -331,21 +345,118 @@ void main() {
           findsOneWidget,
         );
 
-        receiverProvider.updateStatus('req-prog', TransferStatus.completed);
+        receiverProvider.updateStatus(
+          'req-prog',
+          TransferStatus.completed,
+          savedPath: '/tmp/QuickDrop/vacation.jpg',
+        );
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 300));
+        await tester.pump(const Duration(milliseconds: 300));
+
+        // Progress popup auto-closed and FileReceivedDialog opened immediately.
+        expect(find.byType(IncomingTransferProgressDialog), findsNothing);
+        expect(find.byType(FileReceivedDialog), findsOneWidget);
+        expect(find.text('File Received'), findsOneWidget);
+        expect(find.text('Open File'), findsOneWidget);
+        expect(find.text('Close (5s)'), findsOneWidget);
+
+        // Verify live countdown ticks down and auto-closes after 5 seconds.
+        await tester.pump(const Duration(seconds: 1));
+        expect(find.text('Close (4s)'), findsOneWidget);
+        await tester.pump(const Duration(seconds: 1));
+        expect(find.text('Close (3s)'), findsOneWidget);
+        await tester.pump(const Duration(seconds: 1));
+        expect(find.text('Close (2s)'), findsOneWidget);
+        await tester.pump(const Duration(seconds: 1));
+        expect(find.text('Close (1s)'), findsOneWidget);
+        await tester.pump(const Duration(seconds: 1));
+        await tester.pump(const Duration(milliseconds: 300));
+
+        expect(find.byType(FileReceivedDialog), findsNothing);
+      },
+    );
+
+    testWidgets(
+      'Open File button in FileReceivedDialog calls FileOpenerService and closes dialog',
+      (tester) async {
+        final fakeOpener = _FakeFileOpenerService();
+        await tester.pumpWidget(
+          ChangeNotifierProvider<ReceiverProvider>.value(
+            value: receiverProvider,
+            child: MaterialApp(
+              home: ReceiverScreen(fileOpenerService: fakeOpener),
+            ),
+          ),
+        );
         await tester.pump();
 
-        expect(find.text('Transfer Complete'), findsOneWidget);
+        receiverProvider.enqueueRequest(_sampleRequest(id: 'req-open'));
+        receiverProvider.updateStatus(
+          'req-open',
+          TransferStatus.completed,
+          savedPath: '/downloads/QuickDrop/vacation.jpg',
+        );
+        await tester.pump();
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 300));
+
+        expect(find.byType(FileReceivedDialog), findsOneWidget);
+        expect(find.text('Close (5s)'), findsOneWidget);
+
+        await tester.tap(find.text('Open File'));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 300));
+
+        expect(find.byType(FileReceivedDialog), findsNothing);
+        expect(fakeOpener.openedItems, hasLength(1));
         expect(
-          find.descendant(
-            of: find.byType(IncomingTransferProgressDialog),
-            matching: find.text('100%'),
-          ),
-          findsOneWidget,
+          fakeOpener.openedItems.first.path,
+          equals('/downloads/QuickDrop/vacation.jpg'),
+        );
+        expect(fakeOpener.openedItems.first.isDirectory, isFalse);
+      },
+    );
+
+    testWidgets(
+      'FileReceivedDialog renders CupertinoAlertDialog on iOS and AlertDialog on macOS/Material',
+      (tester) async {
+        final completedRequest = _sampleRequest(id: 'req-style').copyWith(
+          status: TransferStatus.completed,
+          progress: 1.0,
+          savedPath: '/tmp/vacation.jpg',
         );
 
-        await tester.tap(find.text('Done'));
-        await tester.pumpAndSettle();
-        expect(find.byType(IncomingTransferProgressDialog), findsNothing);
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: AppTheme.iosLightTheme,
+            home: Scaffold(
+              body: FileReceivedDialog(
+                request: completedRequest,
+                onOpen: () {},
+              ),
+            ),
+          ),
+        );
+        await tester.pump();
+        expect(find.byType(CupertinoAlertDialog), findsOneWidget);
+        expect(find.text('Close (5s)'), findsOneWidget);
+
+        await tester.pumpWidget(
+          MaterialApp(
+            key: const ValueKey('macos-dialog-test'),
+            theme: AppTheme.macOsLightTheme,
+            home: Scaffold(
+              body: FileReceivedDialog(
+                request: completedRequest,
+                onOpen: () {},
+              ),
+            ),
+          ),
+        );
+        await tester.pump();
+        expect(find.byType(AlertDialog), findsOneWidget);
+        expect(find.text('Close (5s)'), findsOneWidget);
       },
     );
 

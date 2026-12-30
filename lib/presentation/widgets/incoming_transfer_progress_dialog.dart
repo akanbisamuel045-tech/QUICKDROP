@@ -8,22 +8,44 @@ import 'package:quickdrop/presentation/providers/receiver_provider.dart';
 
 /// Live modal popup displaying a circular progress ring and percentage
 /// while an incoming file transfer is being received.
-class IncomingTransferProgressDialog extends StatelessWidget {
+class IncomingTransferProgressDialog extends StatefulWidget {
   final String requestId;
+  final bool autoCloseOnComplete;
 
   const IncomingTransferProgressDialog({
     super.key,
     required this.requestId,
+    this.autoCloseOnComplete = true,
   });
+
+  @override
+  State<IncomingTransferProgressDialog> createState() =>
+      _IncomingTransferProgressDialogState();
+}
+
+class _IncomingTransferProgressDialogState
+    extends State<IncomingTransferProgressDialog> {
+  bool _autoPopped = false;
 
   @override
   Widget build(BuildContext context) {
     final request = context.select<ReceiverProvider, IncomingTransferRequest?>(
-      (provider) => provider.findRequestById(requestId),
+      (provider) => provider.findRequestById(widget.requestId),
     );
 
     if (request == null) {
       return const SizedBox.shrink();
+    }
+
+    if (widget.autoCloseOnComplete &&
+        request.status == TransferStatus.completed &&
+        !_autoPopped) {
+      _autoPopped = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && Navigator.of(context).canPop()) {
+          Navigator.of(context).pop();
+        }
+      });
     }
 
     final ios = isIosStyle(context);
